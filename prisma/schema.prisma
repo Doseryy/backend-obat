@@ -1,0 +1,110 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum TxType {
+  MASUK
+  KELUAR
+  PENYESUAIAN
+}
+
+model User {
+  id           Int           @id @default(autoincrement())
+  nama         String
+  role         Role          @default(STAFF)
+  username     String        @unique
+  password     String
+  aktif        Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+
+  @@map("users")
+}
+
+model Category {
+  id        Int        @id @default(autoincrement())
+  nama      String     @unique
+  medicines Medicine[]
+
+  @@map("categories")
+}
+
+model Unit {
+  id        Int        @id @default(autoincrement())
+  nama      String     @unique
+  medicines Medicine[]
+
+  @@map("units")
+}
+
+model Medicine {
+  id          Int             @id @default(autoincrement())
+  kodeObat    String          @unique @map("kode_obat")
+  nama        String
+  categoryId  Int             @map("id_kategori")
+  unitId      Int             @map("id_satuan")
+  hargaBeli   Decimal         @default(0) @map("harga_beli") @db.Decimal(14, 2)
+  hargaJual   Decimal         @default(0) @map("harga_jual") @db.Decimal(14, 2)
+  stokMinimum Int             @default(10) @map("stok_minimum")
+  aktif       Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  category    Category        @relation(fields: [categoryId], references: [id])
+  unit        Unit            @relation(fields: [unitId], references: [id])
+  batches     MedicineBatch[]
+
+  @@index([nama])
+  @@map("medicines")
+}
+
+model MedicineBatch {
+  id                Int                 @id @default(autoincrement())
+  medicineId        Int                 @map("id_obat")
+  batchNumber       String              @map("batch_number")
+  stok              Int                 @default(0)
+  tanggalKadaluarsa DateTime            @map("tanggal_kadaluarsa") @db.Date
+  createdAt         DateTime            @default(now())
+  medicine          Medicine            @relation(fields: [medicineId], references: [id])
+  details           TransactionDetail[]
+
+  @@unique([medicineId, batchNumber, tanggalKadaluarsa])
+  @@index([medicineId, tanggalKadaluarsa])
+  @@map("medicine_batches")
+}
+
+model Transaction {
+  id      Int                 @id @default(autoincrement())
+  userId  Int                 @map("id_user")
+  tipe    TxType              @map("tipe_transaksi")
+  tanggal DateTime            @default(now())
+  catatan String?
+  user    User                @relation(fields: [userId], references: [id])
+  details TransactionDetail[]
+
+  @@index([tanggal])
+  @@map("transactions")
+}
+
+// jumlah: positif untuk MASUK/KELUAR, bertanda (+/-) untuk PENYESUAIAN
+model TransactionDetail {
+  id            Int           @id @default(autoincrement())
+  transactionId Int           @map("id_transaksi")
+  batchId       Int           @map("id_batch")
+  jumlah        Int
+  hargaSatuan   Decimal?      @map("harga_satuan") @db.Decimal(14, 2)
+  transaction   Transaction   @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  batch         MedicineBatch @relation(fields: [batchId], references: [id])
+
+  @@map("transaction_details")
+}
